@@ -1,0 +1,54 @@
+{
+  "schema_version": "0.0.0",
+  "id": "pk_panel",
+  "name": "Asynchronous PK panel",
+  "description": "Two scalar responses sampled at different, nonuniform times.",
+  "data": {
+    "id": "pk_observations",
+    "href": "data/observations.csv",
+    "media_type": "text/csv",
+    "role": "observations"
+  },
+  "dialect": {
+    "delimiter": ",",
+    "quotechar": "\"",
+    "header": true,
+    "encoding": "UTF-8",
+    "missing_token": ""
+  },
+  "columns": {
+    "observation_id": "observation_id",
+    "series_id": "series_id",
+    "variable_id": "variable_id",
+    "time": "time",
+    "value": "value",
+    "unit": "unit",
+    "missing": "missing",
+    "censoring": "censoring",
+    "lower_limit": "lower_limit",
+    "upper_limit": "upper_limit",
+    "weight": "weight",
+    "group_id": "group_id",
+    "batch_id": "batch_id"
+  },
+  "time_unit": "h",
+  "variables": [
+    {
+      "id": "plasma_concentration",
+      "name": "Plasma concentration",
+      "unit": "mg/L",
+      "value_type": "scalar",
+      "role": "response",
+      "lower_bound": 0
+    },
+    {
+      "id": "peripheral_amount",
+      "name": "Peripheral amount",
+      "unit": "mg",
+      "value_type": "scalar",
+      "role": "response",
+      "lower_bound": 0
+    }
+  ],
+  "duplicate_policy": "require_observation_id"
+}

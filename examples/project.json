@@ -1,0 +1,61 @@
+{
+  "spec_version": "0.0.0",
+  "id": "pk_uq_demo",
+  "name": "ODE-UQ multi-model demonstration",
+  "description": "Demonstrates named ODE models and a multivariate asynchronous target.",
+  "default_time_unit": "h",
+  "models": [
+    {
+      "id": "two_compartment",
+      "href": "models/two_compartment.json",
+      "media_type": "application/json",
+      "role": "candidate_model"
+    },
+    {
+      "id": "one_compartment",
+      "href": "models/one_compartment.json",
+      "media_type": "application/json",
+      "role": "candidate_model"
+    }
+  ],
+  "targets": [
+    {
+      "id": "pk_panel",
+      "href": "target.json",
+      "media_type": "application/json",
+      "role": "calibration_target"
+    }
+  ],
+  "parameterizations": [
+    {
+      "id": "fit_two_compartment",
+      "href": "parameterization.json",
+      "media_type": "application/json",
+      "role": "primary_analysis"
+    }
+  ],
+  "runs": [
+    {
+      "id": "run_001",
+      "href": "run.json",
+      "media_type": "application/json",
+      "role": "inference_run"
+    }
+  ],
+  "results": [
+    {
+      "id": "result_001",
+      "href": "result.json",
+      "media_type": "application/json",
+      "role": "uq_result"
+    }
+  ],
+  "simulations": [
+    {
+      "id": "two_compartment_pk_sim",
+      "href": "simulation.json",
+      "media_type": "application/json",
+      "role": "calibration_simulation"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+run_id,draw,series_id,variable_id,time,prediction_kind,value,unit
+run_001,1,S01,plasma_concentration,0.25,latent_mean,21.5,mg/L
+run_001,1,S01,peripheral_amount,0.6,latent_mean,15.6,mg
+run_001,2,S01,plasma_concentration,0.25,latent_mean,21.1,mg/L

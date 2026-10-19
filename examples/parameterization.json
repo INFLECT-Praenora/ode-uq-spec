@@ -1,0 +1,180 @@
+{
+  "schema_version": "0.0.0",
+  "id": "fit_two_compartment",
+  "name": "Bayesian two-compartment fit",
+  "model_id": "two_compartment",
+  "target_id": "pk_panel",
+  "parameters": [
+    {
+      "id": "k12_fit",
+      "source": "k12",
+      "status": "estimate",
+      "scope": "global",
+      "bounds": [
+        0,
+        null
+      ],
+      "transform": "log",
+      "prior": {
+        "family": "lognormal",
+        "parameters": {
+          "mu": -1.0,
+          "sigma": 0.5
+        }
+      },
+      "initial": 0.3
+    },
+    {
+      "id": "k21_fit",
+      "source": "k21",
+      "status": "estimate",
+      "scope": "global",
+      "bounds": [
+        0,
+        null
+      ],
+      "transform": "log",
+      "prior": {
+        "family": "lognormal",
+        "parameters": {
+          "mu": -1.7,
+          "sigma": 0.5
+        }
+      },
+      "initial": 0.2
+    },
+    {
+      "id": "ke_fit",
+      "source": "ke",
+      "status": "estimate",
+      "scope": "global",
+      "bounds": [
+        0,
+        null
+      ],
+      "transform": "log",
+      "prior": {
+        "family": "lognormal",
+        "parameters": {
+          "mu": -2.1,
+          "sigma": 0.4
+        }
+      },
+      "initial": 0.12
+    },
+    {
+      "id": "Vc_fit",
+      "source": "Vc",
+      "status": "estimate",
+      "scope": "global",
+      "bounds": [
+        0,
+        null
+      ],
+      "transform": "log",
+      "prior": {
+        "family": "lognormal",
+        "parameters": {
+          "mu": 1.4,
+          "sigma": 0.25
+        }
+      },
+      "initial": 4.0
+    },
+    {
+      "id": "sigma_conc",
+      "source": "observation_error",
+      "status": "estimate",
+      "scope": "global",
+      "bounds": [
+        0,
+        null
+      ],
+      "transform": "log",
+      "prior": {
+        "family": "halfnormal",
+        "parameters": {
+          "sigma": 2.0
+        }
+      },
+      "initial": 1.0
+    },
+    {
+      "id": "sigma_amount",
+      "source": "observation_error",
+      "status": "estimate",
+      "scope": "global",
+      "bounds": [
+        0,
+        null
+      ],
+      "transform": "log",
+      "prior": {
+        "family": "halfnormal",
+        "parameters": {
+          "sigma": 5.0
+        }
+      },
+      "initial": 2.0
+    }
+  ],
+  "mappings": [
+    {
+      "variable_id": "plasma_concentration",
+      "model_quantity": "central_concentration",
+      "link": "identity",
+      "likelihood": {
+        "family": "normal",
+        "parameters": {
+          "sigma": "sigma_conc"
+        }
+      }
+    },
+    {
+      "variable_id": "peripheral_amount",
+      "model_quantity": "peripheral_amount",
+      "link": "identity",
+      "likelihood": {
+        "family": "normal",
+        "parameters": {
+          "sigma": "sigma_amount"
+        }
+      }
+    }
+  ],
+  "constraints": [
+    "k12_fit > 0",
+    "k21_fit > 0",
+    "ke_fit > 0",
+    "Vc_fit > 0"
+  ],
+  "derived_quantities": [
+    {
+      "id": "terminal_half_life_approx",
+      "expression": "log(2)/ke_fit",
+      "unit": "h"
+    }
+  ],
+  "objective": {
+    "kind": "bayesian_posterior",
+    "include_constants": true
+  },
+  "uq": {
+    "products": [
+      "parameter_draws",
+      "credible_intervals",
+      "predictive_draws",
+      "calibration"
+    ],
+    "interval_levels": [
+      0.5,
+      0.9,
+      0.95
+    ],
+    "prediction_grid": {
+      "source": "union_of_observation_times",
+      "include_observation_noise": true
+    }
+  },
+  "simulation_id": "two_compartment_pk_sim"
+}

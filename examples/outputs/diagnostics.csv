@@ -1,0 +1,4 @@
+run_id,diagnostic_id,parameter_id,scope_id,value,threshold,status
+run_001,rhat,k12_fit,,1.002,1.01,pass
+run_001,ess_bulk,k12_fit,,2450,400,pass
+run_001,divergences,,,0,0,pass

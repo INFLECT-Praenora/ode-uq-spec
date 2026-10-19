@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/ode-uq/0.0/run.schema.json",
+  "title": "Inference run",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "parameterization_id",
+    "simulation_id",
+    "method",
+    "implementation",
+    "seeds",
+    "status"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.0.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+    },
+    "name": {
+      "type": "string"
+    },
+    "parameterization_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+    },
+    "method": {
+      "enum": [
+        "optimization",
+        "profile_likelihood",
+        "bootstrap",
+        "variational",
+        "mcmc",
+        "smc",
+        "ensemble",
+        "custom"
+      ]
+    },
+    "implementation": {
+      "type": "object",
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "source_revision": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "environment": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "seeds": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "finished_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": {
+      "enum": [
+        "planned",
+        "running",
+        "completed",
+        "partial",
+        "failed"
+      ]
+    },
+    "error_summary": {
+      "type": "string"
+    },
+    "input_digests": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-fA-F0-9]{64}$"
+      }
+    },
+    "simulation_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+    },
+    "simulation_overrides": {
+      "type": "object",
+      "description": "Documented, run-local overrides to the referenced simulation configuration.",
+      "additionalProperties": true
+    }
+  },
+  "patternProperties": {
+    "^x-": {}
+  },
+  "additionalProperties": false
+}

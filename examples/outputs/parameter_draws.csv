@@ -1,0 +1,7 @@
+run_id,chain,draw,parameter_id,scope_id,value,scale,weight
+run_001,1,1,k12_fit,,0.331,natural,1
+run_001,1,1,k21_fit,,0.192,natural,1
+run_001,1,1,ke_fit,,0.118,natural,1
+run_001,1,2,k12_fit,,0.348,natural,1
+run_001,1,2,k21_fit,,0.177,natural,1
+run_001,1,2,ke_fit,,0.123,natural,1

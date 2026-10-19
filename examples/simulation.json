@@ -1,0 +1,50 @@
+{
+  "schema_version": "0.0.0",
+  "id": "two_compartment_pk_sim",
+  "name": "Two-compartment PK simulation configuration",
+  "description": "Operational settings for fitting the two-compartment model to pk_panel.",
+  "model_id": "two_compartment",
+  "time_domain": {
+    "start": 0,
+    "end": 5,
+    "unit": "h"
+  },
+  "initial_conditions": {
+    "central": "dose",
+    "peripheral": 0
+  },
+  "parameter_values": {
+    "k12": 0.35,
+    "k21": 0.18,
+    "ke": 0.12,
+    "Vc": 4.0
+  },
+  "inputs": [
+    {
+      "input_id": "dose",
+      "source": "constant",
+      "value": 100
+    }
+  ],
+  "solver": {
+    "method": "adaptive-rk",
+    "stiffness": "auto",
+    "relative_tolerance": 1e-08,
+    "absolute_tolerance": 1e-10,
+    "max_steps": 100000
+  },
+  "output": {
+    "save_at": "target_times",
+    "quantities": [
+      "central_concentration",
+      "peripheral_amount"
+    ],
+    "include_states": true,
+    "dense_output": true
+  },
+  "events_enabled": [],
+  "checks": {
+    "reject_nonfinite": true,
+    "enforce_time_domain": true
+  }
+}

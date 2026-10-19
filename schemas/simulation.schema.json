@@ -1,0 +1,283 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/ode-uq/0.0/simulation.schema.json",
+  "title": "ODE simulation configuration",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "model_id",
+    "time_domain",
+    "initial_conditions",
+    "parameter_values",
+    "inputs",
+    "solver",
+    "output"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.0.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "model_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+    },
+    "time_domain": {
+      "type": "object",
+      "required": [
+        "start",
+        "end"
+      ],
+      "properties": {
+        "start": {
+          "type": "number"
+        },
+        "end": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "initial_conditions": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": [
+          "number",
+          "string"
+        ]
+      }
+    },
+    "parameter_values": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "number",
+          "string"
+        ]
+      }
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "input_id",
+          "source"
+        ],
+        "properties": {
+          "input_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+          },
+          "source": {
+            "enum": [
+              "constant",
+              "table",
+              "expression"
+            ]
+          },
+          "value": {
+            "type": "number"
+          },
+          "href": {
+            "type": "string"
+          },
+          "expression": {
+            "type": "string"
+          },
+          "time_column": {
+            "type": "string"
+          },
+          "value_column": {
+            "type": "string"
+          },
+          "interpolation": {
+            "enum": [
+              "step_previous",
+              "step_next",
+              "linear",
+              "cubic"
+            ]
+          },
+          "extrapolation": {
+            "enum": [
+              "error",
+              "hold",
+              "linear",
+              "periodic"
+            ]
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "source": {
+                  "const": "constant"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "value"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "source": {
+                  "const": "table"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "href",
+                "time_column",
+                "value_column",
+                "interpolation",
+                "extrapolation"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "source": {
+                  "const": "expression"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "expression"
+              ]
+            }
+          }
+        ],
+        "additionalProperties": false
+      }
+    },
+    "solver": {
+      "type": "object",
+      "required": [
+        "method",
+        "relative_tolerance",
+        "absolute_tolerance"
+      ],
+      "properties": {
+        "method": {
+          "type": "string"
+        },
+        "stiffness": {
+          "enum": [
+            "nonstiff",
+            "stiff",
+            "auto"
+          ]
+        },
+        "relative_tolerance": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "absolute_tolerance": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_step": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "min_step": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "event_time_tolerance": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_steps": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "required": [
+        "save_at"
+      ],
+      "properties": {
+        "save_at": {
+          "enum": [
+            "target_times",
+            "explicit_times",
+            "regular_grid",
+            "solver_steps"
+          ]
+        },
+        "times": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "step": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "quantities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "include_states": {
+          "type": "boolean"
+        },
+        "dense_output": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "events_enabled": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "checks": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "number",
+          "string",
+          "boolean"
+        ]
+      }
+    }
+  },
+  "patternProperties": {
+    "^x-": {}
+  },
+  "additionalProperties": false
+}

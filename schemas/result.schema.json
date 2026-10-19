@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/ode-uq/0.0/result.schema.json",
+  "title": "UQ result bundle",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "run_id",
+    "parameterization_id",
+    "completeness",
+    "artifacts"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.0.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+    },
+    "name": {
+      "type": "string"
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+    },
+    "parameterization_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+    },
+    "completeness": {
+      "enum": [
+        "complete",
+        "partial",
+        "failed"
+      ]
+    },
+    "summaries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "parameter_id",
+          "estimate"
+        ],
+        "properties": {
+          "parameter_id": {
+            "type": "string"
+          },
+          "scope_id": {
+            "type": "string"
+          },
+          "estimate": {
+            "type": "number"
+          },
+          "standard_error": {
+            "type": "number",
+            "minimum": 0
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "level",
+                "kind",
+                "method",
+                "lower",
+                "upper"
+              ],
+              "properties": {
+                "level": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "exclusiveMaximum": 1
+                },
+                "kind": {
+                  "enum": [
+                    "confidence",
+                    "credible",
+                    "prediction",
+                    "tolerance"
+                  ]
+                },
+                "method": {
+                  "type": "string"
+                },
+                "lower": {
+                  "type": "number"
+                },
+                "upper": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "href"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+          },
+          "href": {
+            "type": "string",
+            "minLength": 1
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{64}$"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "patternProperties": {
+          "^x-": {}
+        },
+        "additionalProperties": false
+      }
+    },
+    "diagnostic_summary": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "number",
+          "string",
+          "boolean"
+        ]
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "patternProperties": {
+    "^x-": {}
+  },
+  "additionalProperties": false
+}

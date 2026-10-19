@@ -1,0 +1,453 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/ode-uq/0.0/parameterization.schema.json",
+  "title": "Parameterization plan",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "model_id",
+    "simulation_id",
+    "target_id",
+    "parameters",
+    "mappings",
+    "objective",
+    "uq"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.0.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+    },
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "model_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+    },
+    "target_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+    },
+    "parameters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "status",
+          "scope"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "estimate",
+              "fixed",
+              "derived"
+            ]
+          },
+          "scope": {
+            "enum": [
+              "global",
+              "series",
+              "group",
+              "batch"
+            ]
+          },
+          "index_column": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          },
+          "bounds": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "transform": {
+            "enum": [
+              "identity",
+              "log",
+              "log10",
+              "logit",
+              "softplus"
+            ]
+          },
+          "prior": {
+            "type": "object",
+            "required": [
+              "family",
+              "parameters"
+            ],
+            "properties": {
+              "family": {
+                "enum": [
+                  "normal",
+                  "lognormal",
+                  "uniform",
+                  "loguniform",
+                  "halfnormal",
+                  "student_t",
+                  "gamma",
+                  "beta",
+                  "laplace",
+                  "exponential",
+                  "dirichlet",
+                  "lkj_correlation",
+                  "custom"
+                ]
+              },
+              "parameters": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "number",
+                    "string",
+                    "array"
+                  ]
+                }
+              },
+              "extension_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "initial": {
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "hierarchy": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "initial_conditions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "status",
+          "scope"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "estimate",
+              "fixed",
+              "derived"
+            ]
+          },
+          "scope": {
+            "enum": [
+              "global",
+              "series",
+              "group",
+              "batch"
+            ]
+          },
+          "index_column": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          },
+          "bounds": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "transform": {
+            "enum": [
+              "identity",
+              "log",
+              "log10",
+              "logit",
+              "softplus"
+            ]
+          },
+          "prior": {
+            "type": "object",
+            "required": [
+              "family",
+              "parameters"
+            ],
+            "properties": {
+              "family": {
+                "enum": [
+                  "normal",
+                  "lognormal",
+                  "uniform",
+                  "loguniform",
+                  "halfnormal",
+                  "student_t",
+                  "gamma",
+                  "beta",
+                  "laplace",
+                  "exponential",
+                  "dirichlet",
+                  "lkj_correlation",
+                  "custom"
+                ]
+              },
+              "parameters": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "number",
+                    "string",
+                    "array"
+                  ]
+                }
+              },
+              "extension_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "initial": {
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "hierarchy": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "mappings": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "variable_id",
+          "model_quantity",
+          "likelihood"
+        ],
+        "properties": {
+          "variable_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+          },
+          "model_quantity": {
+            "type": "string"
+          },
+          "expression": {
+            "type": "string"
+          },
+          "unit_conversion": {
+            "type": "object",
+            "properties": {
+              "scale": {
+                "type": "number"
+              },
+              "offset": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          },
+          "link": {
+            "enum": [
+              "identity",
+              "log",
+              "logit"
+            ]
+          },
+          "likelihood": {
+            "type": "object",
+            "required": [
+              "family",
+              "parameters"
+            ],
+            "properties": {
+              "family": {
+                "enum": [
+                  "normal",
+                  "lognormal",
+                  "student_t",
+                  "poisson",
+                  "negative_binomial",
+                  "binomial",
+                  "custom"
+                ]
+              },
+              "parameters": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "number",
+                    "string"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "constraints": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "derived_quantities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "expression"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+          },
+          "expression": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "objective": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "maximum_likelihood",
+            "maximum_a_posteriori",
+            "bayesian_posterior",
+            "generalized_least_squares",
+            "custom"
+          ]
+        },
+        "include_constants": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "uq": {
+      "type": "object",
+      "required": [
+        "products"
+      ],
+      "properties": {
+        "products": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "covariance",
+              "confidence_intervals",
+              "credible_intervals",
+              "profile_likelihood",
+              "bootstrap",
+              "parameter_draws",
+              "predictive_draws",
+              "sensitivity",
+              "calibration"
+            ]
+          }
+        },
+        "interval_levels": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "exclusiveMaximum": 1
+          }
+        },
+        "prediction_grid": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "simulation_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+    }
+  },
+  "patternProperties": {
+    "^x-": {}
+  },
+  "additionalProperties": false
+}

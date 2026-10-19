@@ -1,0 +1,33 @@
+{
+  "schema_version": "0.0.0",
+  "id": "run_001",
+  "name": "Example MCMC run",
+  "parameterization_id": "fit_two_compartment",
+  "method": "mcmc",
+  "implementation": {
+    "name": "example-engine",
+    "version": "0.1.0",
+    "source_revision": "0123456789abcdef",
+    "command": "example-engine run examples/run.json",
+    "environment": {
+      "platform": "portable-example"
+    }
+  },
+  "settings": {
+    "chains": 4,
+    "warmup": 1000,
+    "draws_per_chain": 2000,
+    "target_acceptance": 0.9
+  },
+  "seeds": [
+    1201,
+    1202,
+    1203,
+    1204
+  ],
+  "started_at": "2026-10-19T16:00:00Z",
+  "finished_at": "2026-10-19T16:12:00Z",
+  "status": "completed",
+  "input_digests": {},
+  "simulation_id": "two_compartment_pk_sim"
+}

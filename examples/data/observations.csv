@@ -1,0 +1,10 @@
+observation_id,series_id,variable_id,time,value,unit,missing,censoring,lower_limit,upper_limit,weight,group_id,batch_id
+o001,S01,plasma_concentration,0.25,21.8,mg/L,false,none,,,1,control,B1
+o002,S01,plasma_concentration,1.0,15.2,mg/L,false,none,,,1,control,B1
+o003,S01,peripheral_amount,0.6,15.1,mg,false,none,,,1,control,B1
+o004,S01,peripheral_amount,2.4,27.5,mg,false,none,,,1,control,B1
+o005,S02,plasma_concentration,0.4,18.9,mg/L,false,none,,,1,treated,B1
+o006,S02,plasma_concentration,1.7,11.0,mg/L,false,none,,,1,treated,B1
+o007,S02,peripheral_amount,0.9,20.4,mg,false,none,,,1,treated,B1
+o008,S02,peripheral_amount,3.1,,mg,true,none,,,1,treated,B1
+o009,S02,plasma_concentration,4.8,,mg/L,false,left,,2.0,1,treated,B1
