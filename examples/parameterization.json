@@ -151,7 +151,7 @@
   "derived_quantities": [
     {
       "id": "terminal_half_life_approx",
-      "expression": "log(2)/ke_fit",
+      "expression": "ln(2)/ke_fit",
       "unit": "h"
     }
   ],

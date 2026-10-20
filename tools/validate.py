@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Validate an ODE-UQ project. Requires jsonschema (`pip install jsonschema`)."""
+"""Validate an ODE-UQ project. Requires jsonschema, python-libsbml, and antimony (`uv sync`)."""
 from pathlib import Path
 import csv, hashlib, json, re, sys
 try:
+    import antimony, libsbml
     from jsonschema import Draft202012Validator
 except ImportError:
-    raise SystemExit("Install dependency: pip install jsonschema")
+    raise SystemExit("Install dependencies: uv sync (or pip install jsonschema python-libsbml antimony)")
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMAS = {
@@ -35,6 +36,21 @@ OBSERVATION_ERROR = "observation_error"
 # A href with a URI scheme (https:, s3:, doi:, ...) is remote and not checked; one-letter "schemes" are drive letters.
 REMOTE_HREF = re.compile(r"[A-Za-z][A-Za-z0-9+.-]+:")
 NUMBER = re.compile(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?")
+# Expressions (§5.1) are core SBML Level 3 infix math: log(x) is ambiguous (libSBML reads log10, Antimony ln),
+# numbers carry no units, and distrib functions and case-insensitive built-in names are not core SBML.
+L3 = libsbml.L3ParserSettings()
+L3.setParseLog(libsbml.L3P_PARSE_LOG_AS_ERROR)
+L3.setParseUnits(False)
+L3.setParseL3v2Functions(True)
+L3.setParsePackageMath(libsbml.EM_DISTRIB, False)
+L3.setComparisonCaseSensitivity(True)
+# Expression nodes ODE-UQ rejects: calls of functions SBML does not define, delay, and rateOf.
+REJECTED_MATH = (libsbml.AST_FUNCTION, libsbml.AST_FUNCTION_DELAY, libsbml.AST_FUNCTION_RATE_OF)
+# A model source that uses this csymbol is a delay equation, not an ODE system (§5).
+DELAY = "http://www.sbml.org/sbml/symbols/delay"
+# Antimony comments and strings, which may mention `import` without importing.
+ANTIMONY_TEXT = re.compile(r'(//|#)[^\n]*|/\*.*?\*/|```.*?```|"(?:[^"\\\n]|\\.)*"', re.S)
+SOURCES = {}  # model document path -> source_symbols() of its source, or None if it is unusable
 error_count = 0
 
 
@@ -127,33 +143,166 @@ def parameter_ids(pz):
     return ids(pz["parameters"]) | ids(pz.get("initial_conditions", [])) | ids(pz.get("derived_quantities", []))
 
 
+def check_expr(p, loc, s):
+    """Report string `s` at pointer `loc` in `p` unless it is core SBML Level 3 infix math (§5.1)."""
+    if not isinstance(s, str):
+        return
+    ast = libsbml.parseL3FormulaWithSettings(s, L3)
+    if ast is None:
+        error(p, ptr(*loc), f"cannot parse expression {s!r}: {' '.join(libsbml.getLastParseL3Error().split())}")
+        return
+    nodes = [ast]
+    while nodes:
+        n = nodes.pop()
+        if n.getType() in REJECTED_MATH:
+            error(p, ptr(*loc), f"function {n.getName()!r} is not allowed in {s!r}")
+        nodes.extend(n.getChild(i) for i in range(n.getNumChildren()))
+
+
+def model_source(p, d):
+    """Symbol classes of the source of model `d` (the document at `p`), loaded once; None if it is unusable."""
+    if p not in SOURCES:
+        SOURCES[p] = load_source(p, d["source"])
+    return SOURCES[p]
+
+
+def load_source(p, s):
+    """Read model source `s` of `p`, translating Antimony, and check it (§5). Return its source_symbols(),
+    or None if it is remote or has errors."""
+    f = check_file(p, ("source",), s)
+    if not f:
+        return None
+    try:
+        text = f.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as e:
+        error(f, None, f"cannot read file: {e}")
+        return None
+    before, where = error_count, ""
+    if s["format"] == "antimony":
+        if re.search(r"(?i)\bimport\b", ANTIMONY_TEXT.sub(" ", text)):  # libAntimony would open the imported file
+            error(f, None, "Antimony sources must be self-contained (import is not allowed)")
+            return None
+        antimony.clearPreviousLoads()
+        _main = antimony.loadAntimonyString(text) >= 0 and antimony.getMainModuleName()
+        text, where = _main and antimony.getSBMLString(_main), "translated SBML: "
+        if not text:
+            try:
+                why = " ".join((antimony.getLastError() or "no model").split())
+            except UnicodeDecodeError:  # libAntimony quoted part of a non-ASCII character
+                why = "error near a non-ASCII character"
+            error(f, None, f"cannot translate Antimony: {why}")
+            return None
+    elif "<!DOCTYPE" in text:
+        error(f, None, "DOCTYPE declarations are not allowed in model sources")
+        return None
+    doc = libsbml.readSBMLFromString(text)
+    doc.checkConsistency()
+    for i in range(doc.getNumErrors()):
+        e = doc.getError(i)
+        if e.isError() or e.isFatal():
+            error(f, None if where else e.getLine() or None, where + " ".join(e.getMessage().split()))
+    m = doc.getModel()
+    if m is None:
+        if error_count == before:
+            error(f, None, "source has no model")
+        return None
+    if doc.getLevel() != 3:
+        error(f, None, f"source is SBML Level {doc.getLevel()}, not Level 3")
+        return None
+    ns = doc.getNamespaces()
+    for uri in (ns.getURI(i) for i in range(ns.getNumNamespaces())):
+        if not uri.endswith("/core") and doc.getPackageRequired(uri):
+            error(f, None, f"source requires SBML package {uri.rstrip('/').split('/')[-2]!r}")
+    if any(r.isAlgebraic() for r in m.getListOfRules()):
+        error(f, None, "algebraic rules are not allowed (the source must define an ODE system)")
+    if DELAY in text:
+        error(f, None, "delay is not allowed (the source must define an ODE system)")
+    for r in m.getListOfReactions():
+        if r.isSetFast() and r.getFast():
+            error(f, None, f"reaction {r.getId()!r} is fast; fast reactions are not allowed")
+        if not (r.isSetKineticLaw() and r.getKineticLaw().isSetMath()):
+            error(f, None, f"reaction {r.getId()!r} has no kinetic law")
+    return None if error_count > before else source_symbols(m)
+
+
+def has_value(x):
+    """Whether source compartment, species, parameter, or species reference `x` sets its own value."""
+    return any(getattr(x, a, lambda: False)()
+               for a in ("isSetSize", "isSetInitialAmount", "isSetInitialConcentration", "isSetValue", "isSetStoichiometry"))
+
+
+def source_symbols(m):
+    """Sets of the symbols of libSBML model `m` that ODE-UQ documents may name, by class (§5)."""
+    rules, species = list(m.getListOfRules()), list(m.getListOfSpecies())
+    refs = [x for r in m.getListOfReactions() for x in (*r.getListOfReactants(), *r.getListOfProducts())]
+    valued = {x.getId(): x
+              for x in (*m.getListOfCompartments(), *species, *m.getListOfParameters(), *refs) if x.getId()}
+    ruled = {r.getVariable() for r in rules}
+    reacting = {x.getSpecies() for x in refs}
+    states = {r.getVariable() for r in rules if r.isRate()} | {
+        s.getId() for s in species if s.getId() in reacting and not (s.getConstant() or s.getBoundaryCondition())}
+    settable = set(valued) - states - ruled
+    assigned = {a.getVariable() for e in m.getListOfEvents() for a in e.getListOfEventAssignments()}
+    initial = {a.getSymbol() for a in m.getListOfInitialAssignments()}
+    return {"states": states, "parameters": settable,
+            "inputs": {x.getId() for x in m.getListOfParameters() if not x.getConstant()} - ruled - assigned,
+            "symbols": set(valued) | {r.getId() for r in m.getListOfReactions()},
+            "unvalued": {i for i in settable - initial if not has_value(valued[i])},
+            "events": {e.getId() for e in m.getListOfEvents() if e.isSetId()}}
+
+
 def check_model(p, d, docs, project):
-    if set(d["odes"]) != ids(d["states"]):
-        error(p, ptr("odes"), "odes keys must exactly match state ids")
+    src = model_source(p, d)
+    if not src:
+        return
+    if ids(d["states"]) != src["states"]:
+        error(p, ptr("states"), f"state ids must be exactly the source's ODE states {sorted(src['states'])}")
+    for key, allowed, what in (
+            ("parameters", src["parameters"], "a settable source symbol (not a state or rule variable)"),
+            ("outputs", src["symbols"], "a source symbol")
+    ):
+        for i, x in enumerate(d[key]):
+            if x["id"] not in allowed:
+                error(p, ptr(key, i, "id"), f"{x['id']!r} is not {what}")
+    unset = src["unvalued"] - ids(d["parameters"]) - src["inputs"]
+    if unset:
+        error(p, ptr("parameters"),
+              f"source symbols without values must be model parameters or source inputs: {sorted(unset)}")
 
 
 def check_simulation(p, d, docs, project):
+    for key in ("initial_conditions", "parameter_values"):
+        for k, v in d[key].items():
+            check_expr(p, (key, k), v)
     for i, x in enumerate(d["inputs"]):
         if "href" in x:
             check_file(p, ("inputs", i), x)
+        check_expr(p, ("inputs", i, "expression"), x.get("expression"))
     model = lookup(docs, p, d, "model_id", "model")
     if not model:
         return
     states, params, outputs = ids(model["states"]), ids(model["parameters"]), ids(model["outputs"])
-    events = ids(model.get("events", []))
+    src = model_source(docs[("model", d["model_id"])][0], model)
     if set(d["initial_conditions"]) != states:
         error(p, ptr("initial_conditions"), "initial_conditions keys must exactly match model state ids")
-    if {x["input_id"] for x in d["inputs"]} != ids(model["inputs"]):
-        error(p, ptr("inputs"), "inputs must exactly realize model input ids")
+    for i, x in enumerate(d["inputs"]):
+        if src and x["input_id"] not in src["inputs"]:
+            error(p, ptr("inputs", i, "input_id"),
+                  f"{x['input_id']!r} is not a non-constant source parameter that no rule or event assigns")
+        elif x["input_id"] in params:
+            error(p, ptr("inputs", i, "input_id"), f"{x['input_id']!r} is a model parameter; set it in parameter_values")
     for k in d["parameter_values"]:
         if k not in params:
             error(p, ptr("parameter_values", k), f"unknown model parameter {k!r}")
     for i, q in enumerate(d["output"].get("quantities", [])):
         if q not in outputs | states:
             error(p, ptr("output", "quantities", i), f"unknown model output or state {q!r}")
-    for i, e in enumerate(d.get("events_enabled", [])):
-        if e not in events:
-            error(p, ptr("events_enabled", i), f"unknown model event {e!r}")
+    if src:
+        for k in sorted(src["unvalued"] - set(d["parameter_values"]) - {x["input_id"] for x in d["inputs"]}):
+            error(p, ptr("parameter_values"), f"source symbol {k!r} has no value; the simulation must set it")
+        for i, e in enumerate(d.get("events_enabled", [])):
+            if e not in src["events"]:
+                error(p, ptr("events_enabled", i), f"unknown model event {e!r}")
     unit = d["time_domain"].get("unit", model["time"]["unit"])
     if unit != model["time"]["unit"]:
         error(p, ptr("time_domain", "unit"),
@@ -180,7 +329,29 @@ def check_target(p, d, docs, project):
               check_row, dialect.get("delimiter", ","))
 
 
+def parameterization_expressions(d):
+    """(pointer parts, value) of each expression slot of parameterization `d` (§5.1); values may be numbers."""
+    for i, c in enumerate(d.get("constraints", [])):
+        yield ("constraints", i), c
+    for i, x in enumerate(d.get("derived_quantities", [])):
+        yield ("derived_quantities", i, "expression"), x["expression"]
+    for i, m in enumerate(d["mappings"]):
+        yield ("mappings", i, "expression"), m.get("expression")
+        if m["likelihood"]["family"] != "custom":
+            for k, v in m["likelihood"]["parameters"].items():
+                yield ("mappings", i, "likelihood", "parameters", k), v
+    for key in ("parameters", "initial_conditions"):
+        for i, x in enumerate(d.get(key, [])):
+            yield (key, i, "initial"), x.get("initial")
+            prior = x.get("prior", {})
+            if prior.get("family") != "custom":
+                for k, v in prior.get("parameters", {}).items():
+                    yield (key, i, "prior", "parameters", k), v
+
+
 def check_parameterization(p, d, docs, project):
+    for loc, s in parameterization_expressions(d):
+        check_expr(p, loc, s)
     model = lookup(docs, p, d, "model_id", "model")
     sim = lookup(docs, p, d, "simulation_id", "simulation")
     target = lookup(docs, p, d, "target_id", "target")

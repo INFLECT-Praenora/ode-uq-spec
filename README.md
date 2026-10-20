@@ -13,7 +13,8 @@ multivariate, scalar-valued, irregularly sampled target data, with explicit unce
 ODE-UQ separates a study into independently identifiable artifacts:
 
 1. **Project manifest**: names models, targets, parameterizations, runs, and outputs.
-2. **ODE model specifications**: model states, parameter and input declarations, equations, outputs, events, and invariants.
+2. **ODE model specifications**: an SBML or Antimony source holding the equations, events, and invariants, 
+plus the interface other artifacts name (time unit, states, parameters with bounds, and outputs).
 3. **Simulation configurations**: initial conditions, parameter values, input realizations, time domains, solver settings, and output schedules.
 4. **Target datasets**: long-form observations (_i.e._, every row is one scalar measurement) such that different observed variables can be sampled at different times.
 5. **Parameterization plans**: mappings from model outputs to observed variables, parameter domains, priors, constraints, likelihoods, and derived quantities.
@@ -26,11 +27,12 @@ Artifacts have their own documentation under [`docs/artifacts/`](docs/artifacts/
 
 ## Quick start
 
-Validate the included example project:
+Install the validator's dependencies (jsonschema, python-libsbml, and antimony) with [uv](https://docs.astral.sh/uv/), then validate the included example project :
 
 ```bash
-python tools/validate.py examples/project.json
+uv sync
+uv run python tools/validate.py examples/project.json
 ```
 
-The example uses two named ODE models and one named target dataset. 
+The example uses two named ODE models, one written in SBML and one in Antimony, and one named target dataset. 
 Its observations are intentionally asynchronous and nonuniform.

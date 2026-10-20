@@ -2,21 +2,35 @@
   "schema_version": "0.0.0",
   "id": "two_compartment",
   "name": "Two-compartment exchange",
-  "description": "Two states with bidirectional exchange and elimination.",
+  "description": "Two states with bidirectional exchange and elimination; the equations are in the SBML source.",
+  "source": {
+    "id": "two_compartment_sbml",
+    "href": "two_compartment.xml",
+    "format": "sbml",
+    "media_type": "application/sbml+xml",
+    "role": "model_source"
+  },
   "time": {
-    "id": "t",
     "unit": "h"
   },
   "states": [
     {
       "id": "central",
       "name": "Central amount",
-      "unit": "mg"
+      "unit": "mg",
+      "bounds": [
+        0,
+        null
+      ]
     },
     {
       "id": "peripheral",
       "name": "Peripheral amount",
-      "unit": "mg"
+      "unit": "mg",
+      "bounds": [
+        0,
+        null
+      ]
     }
   ],
   "parameters": [
@@ -24,7 +38,6 @@
       "id": "k12",
       "name": "Central-to-peripheral rate",
       "unit": "1/h",
-      "default": 0.35,
       "bounds": [
         0,
         null
@@ -34,7 +47,6 @@
       "id": "k21",
       "name": "Peripheral-to-central rate",
       "unit": "1/h",
-      "default": 0.18,
       "bounds": [
         0,
         null
@@ -44,7 +56,6 @@
       "id": "ke",
       "name": "Elimination rate",
       "unit": "1/h",
-      "default": 0.12,
       "bounds": [
         0,
         null
@@ -54,41 +65,23 @@
       "id": "Vc",
       "name": "Central volume",
       "unit": "L",
-      "default": 4.0,
+      "description": "Size of SBML compartment Vc.",
       "bounds": [
         0,
         null
       ]
     }
   ],
-  "odes": {
-    "central": "-k12*central + k21*peripheral - ke*central",
-    "peripheral": "k12*central - k21*peripheral"
-  },
-  "inputs": [
-    {
-      "id": "dose",
-      "name": "Administered dose",
-      "unit": "mg",
-      "description": "Scalar dose used by the initial-condition expression."
-    }
-  ],
   "outputs": [
     {
       "id": "central_concentration",
       "name": "Central concentration",
-      "unit": "mg/L",
-      "expression": "central/Vc"
+      "unit": "mg/L"
     },
     {
       "id": "peripheral_amount",
       "name": "Peripheral amount",
-      "unit": "mg",
-      "expression": "peripheral"
+      "unit": "mg"
     }
-  ],
-  "invariants": [
-    "central >= 0",
-    "peripheral >= 0"
   ]
 }

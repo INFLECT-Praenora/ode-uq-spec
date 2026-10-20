@@ -1,0 +1,24 @@
+// Source of models/one_compartment.json, translated to SBML with libAntimony.
+// Values are nominal: ODE-UQ simulations give the initial amount, may override ke and V,
+// and may drive the input dose (specification section 6).
+model *one_compartment()
+  amount' = -ke*amount;        // rate rule: amount is the ODE state
+  concentration := amount/V;   // assignment rule: the model output
+
+  var dose;                    // non-constant parameter: a simulation may realize it as an input
+  dose = 100;
+  amount = dose;               // nominal initial value (an SBML initial assignment)
+  ke = 0.12;
+  V = 5;
+
+  unit hour = 3600 second;
+  unit time_unit = hour;       // sets the SBML model's timeUnits
+  unit mg = 1e-3 gram;
+  unit per_hour = 1/hour;
+  unit mg_per_litre = mg/litre;
+  amount has mg;
+  dose has mg;
+  ke has per_hour;
+  V has litre;
+  concentration has mg_per_litre;
+end

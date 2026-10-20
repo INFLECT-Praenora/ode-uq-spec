@@ -2,8 +2,14 @@
   "schema_version": "0.0.0",
   "id": "one_compartment",
   "name": "One-compartment elimination",
+  "source": {
+    "id": "one_compartment_antimony",
+    "href": "one_compartment.ant",
+    "format": "antimony",
+    "media_type": "text/plain",
+    "role": "model_source"
+  },
   "time": {
-    "id": "t",
     "unit": "h"
   },
   "states": [
@@ -18,7 +24,6 @@
       "id": "ke",
       "name": "Elimination rate",
       "unit": "1/h",
-      "default": 0.12,
       "bounds": [
         0,
         null
@@ -28,30 +33,17 @@
       "id": "V",
       "name": "Volume",
       "unit": "L",
-      "default": 5.0,
       "bounds": [
         0,
         null
       ]
     }
   ],
-  "inputs": [
-    {
-      "id": "dose",
-      "name": "Administered dose",
-      "unit": "mg",
-      "description": "Scalar dose used by the initial-condition expression."
-    }
-  ],
-  "odes": {
-    "amount": "-ke*amount"
-  },
   "outputs": [
     {
       "id": "concentration",
       "name": "Concentration",
-      "unit": "mg/L",
-      "expression": "amount/V"
+      "unit": "mg/L"
     }
   ]
 }

@@ -50,7 +50,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
           },
           "source": {
             "type": "string"
@@ -171,7 +171,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
           },
           "source": {
             "type": "string"
@@ -370,7 +370,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
           },
           "expression": {
             "type": "string"
