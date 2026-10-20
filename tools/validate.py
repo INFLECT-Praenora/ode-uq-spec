@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate an ODE-UQ project. Requires jsonschema (`pip install jsonschema`)."""
 from pathlib import Path
-import csv, json, sys
+import csv, hashlib, json, re, sys
 try:
     from jsonschema import Draft202012Validator
 except ImportError:
@@ -17,89 +17,302 @@ SCHEMAS = {
     "run": ROOT / "schemas/run.schema.json",
     "result": ROOT / "schemas/result.schema.json",
 }
+KINDS = [("models", "model"), ("simulations", "simulation"), ("targets", "target"),
+         ("parameterizations", "parameterization"), ("runs", "run"), ("results", "result")]
+# Result CSV formats (§11) by result artifact role, as column -> cell rule: "run" is the result's run_id,
+# "param"/"var" a known parameter/variable ID, "int"/"num" must parse, "scale" is natural or transformed,
+# "" is unchecked; "?" allows an empty cell.
+RESULT_CSVS = {
+    "parameter_draws": {"run_id": "run", "chain": "int?", "draw": "int?", "parameter_id": "param", "scope_id": "",
+                        "value": "num", "scale": "scale", "weight": "num?"},
+    "predictive_draws": {"run_id": "run", "draw": "int?", "series_id": "", "variable_id": "var", "time": "num",
+                         "prediction_kind": "", "value": "num", "unit": ""},
+    "diagnostics": {"run_id": "run", "diagnostic_id": "", "parameter_id": "param?", "scope_id": "", "value": "num",
+                    "threshold": "num?", "status": ""},
+}
+# Parameterization parameter source for observation-noise parameters that the model does not declare.
+OBSERVATION_ERROR = "observation_error"
+# A href with a URI scheme (https:, s3:, doi:, ...) is remote and not checked; one-letter "schemes" are drive letters.
+REMOTE_HREF = re.compile(r"[A-Za-z][A-Za-z0-9+.-]+:")
+NUMBER = re.compile(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?")
+error_count = 0
+
+
+def error(path, loc, msg):
+    """Report a problem at JSON pointer or CSV line `loc` of `path`, or with the whole file if loc is None."""
+    global error_count
+    error_count += 1
+    where = path if loc is None else f"{path}:{loc}"
+    print(f"ERROR {where}: {msg}")
+
+
+def ptr(*parts):
+    return "".join("/" + str(x).replace("~", "~0").replace("/", "~1") for x in parts) or "/"
+
 
 def load(path):
-    with path.open(encoding="utf-8") as f: return json.load(f)
+    with path.open(encoding="utf-8") as f:
+        return json.load(f)
+
 
 def validate_json(doc, kind, path):
     schema = load(SCHEMAS[kind])
-    errors = sorted(Draft202012Validator(schema).iter_errors(doc), key=lambda e:list(e.path))
+    errors = sorted(Draft202012Validator(schema).iter_errors(doc), key=lambda e: list(e.path))
     for e in errors:
-        print(f"ERROR {path}:/{'/'.join(map(str, e.path))}: {e.message}")
-    return len(errors)
+        error(path, ptr(*e.path), e.message)
+    return not errors
 
-def main():
-    manifest = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT/'examples/project.json').resolve()
-    project = load(manifest)
-    errors = validate_json(project, "project", manifest)
-    base = manifest.parent
-    loaded = {}
-    for plural, kind in [("models", "model"), ("simulations", "simulation"), ("targets", "target"), ("parameterizations", "parameterization"), ("runs", "run"), ("results", "result")]:
-        for r in project.get(plural, []):
-            p = (base / r["href"]).resolve()
-            doc = load(p)
-            errors += validate_json(doc, kind, p)
-            if doc.get("id") != r["id"]:
-                print(f"ERROR {p}: referenced id {r['id']} differs from document id {doc.get('id')}")
-                errors += 1
-            loaded[(kind, doc.get("id"))] = (p, doc)
-    model_ids = {x[1] for x in loaded if x[0] == "model"}
-    simulation_ids = {x[1] for x in loaded if x[0] == "simulation"}
-    target_ids = {x[1] for x in loaded if x[0] == "target"}
-    for (kind, _), (p, d) in loaded.items():
-        if kind == "parameterization":
-            if d["model_id"] not in model_ids:
-                print(f"ERROR {p}: unknown model_id")
-                errors += 1
-            if d["simulation_id"] not in simulation_ids:
-                print(f"ERROR {p}: unknown simulation_id")
-                errors += 1
-            if d["target_id"] not in target_ids:
-                print(f"ERROR {p}: unknown target_id")
-                errors += 1
-        if kind == "model":
-            states = {s['id'] for s in d['states']}
-            if set(d['odes']) != states:
-                print(f"ERROR {p}: odes keys must exactly match state ids")
-                errors += 1
-        if kind == "simulation":
-            if d["model_id"] not in model_ids:
-                print(f"ERROR {p}: unknown model_id")
-                errors += 1
-            else:
-                model = loaded[("model", d["model_id"])][1]
-                states = {x["id"] for x in model["states"]}
-                inputs = {x["id"] for x in model.get("inputs",[])}
-                if set(d["initial_conditions"]) != states:
-                    print(f"ERROR {p}: initial_conditions keys must exactly match model state ids")
-                    errors += 1
-                if {x["input_id"] for x in d["inputs"]} != inputs:
-                    print(f"ERROR {p}: inputs must exactly realize model input ids")
-                    errors += 1
-        if kind == "target":
-            data = (p.parent / d['data']['href']).resolve()
-            with data.open(encoding='utf-8', newline='') as f:
-                reader = csv.DictReader(f, delimiter=d.get('dialect', {}).get('delimiter', ','))
-                headers = set(reader.fieldnames or [])
-                required = {d['columns'][k] for k in ('series_id', 'variable_id', 'time', 'value')}
-                if not required <= headers:
-                    print(f"ERROR {data}: missing required columns {required-headers}")
-                    errors += 1
-                varids = {v['id'] for v in d['variables']}
-                for i, row in enumerate(reader, 2):
-                    if row[d['columns']['variable_id']] not in varids:
-                        print(f"ERROR {data}:{i}: unknown variable_id")
-                        errors += 1
-                    try: 
-                        float(row[d['columns']['time']])
-                    except ValueError:
-                        print(f"ERROR {data}:{i}: time is not numeric")
-                        errors += 1
-    if errors:
-        print(f"FAILED with {errors} error(s)")
+
+def ids(items):
+    return {x["id"] for x in items}
+
+
+def is_number(s, integral=False):
+    """Whether CSV cell `s` is a finite decimal number (with an integer value, if `integral`)."""
+    return isinstance(s, str) and NUMBER.fullmatch(s) is not None and (not integral or float(s).is_integer())
+
+
+def check_file(path, loc, ref):
+    """Resolve the href of `ref` (the object at pointer `loc` in `path`) and verify any declared sha256.
+    Return the file, or None if it is remote, missing, or unreadable."""
+    if REMOTE_HREF.match(ref["href"]):
+        return None
+    f = (path.parent / ref["href"]).resolve()
+    if not f.is_file():
+        error(path, ptr(*loc, "href"), f"file not found: {f}")
+        return None
+    if "sha256" in ref:
+        digest = hashlib.sha256()
+        try:
+            with f.open("rb") as fh:
+                for chunk in iter(lambda: fh.read(1 << 20), b""): digest.update(chunk)
+        except OSError as e:
+            error(f, None, f"cannot read file: {e.strerror}")
+            return None
+        if digest.hexdigest() != ref["sha256"].lower():
+            error(path, ptr(*loc, "sha256"), f"sha256 does not match {f} (actual {digest.hexdigest()})")
+    return f
+
+
+def check_csv(path, columns, check_row, delimiter=","):
+    """Require `columns` in the header of CSV `path`, then call check_row(line, row) on each row."""
+    try:
+        with path.open(encoding="utf-8-sig", newline="") as f:
+            reader = csv.DictReader(f, delimiter=delimiter)
+            missing = [c for c in columns if c not in (reader.fieldnames or [])]
+            if missing:
+                error(path, None, f"missing required columns {missing}")
+                return
+            for row in reader:
+                check_row(reader.line_num, row)
+    except (OSError, UnicodeDecodeError, csv.Error) as e:
+        error(path, None, f"cannot read CSV: {e}")
+
+
+def get(docs, kind, doc_id):
+    """The schema-valid `kind` document with this ID, or None."""
+    p, d, ok = docs.get((kind, doc_id), (None, None, False))
+    return d if ok else None
+
+
+def lookup(docs, p, d, field, kind):
+    """Report d[field] if no `kind` has that ID; return the referenced document if it is schema-valid."""
+    if (kind, d[field]) not in docs:
+        error(p, ptr(field), f"unknown {field} {d[field]!r}")
+    return get(docs, kind, d[field])
+
+
+def parameter_ids(pz):
+    """IDs that results may report for parameterization `pz`."""
+    return ids(pz["parameters"]) | ids(pz.get("initial_conditions", [])) | ids(pz.get("derived_quantities", []))
+
+
+def check_model(p, d, docs, project):
+    if set(d["odes"]) != ids(d["states"]):
+        error(p, ptr("odes"), "odes keys must exactly match state ids")
+
+
+def check_simulation(p, d, docs, project):
+    for i, x in enumerate(d["inputs"]):
+        if "href" in x:
+            check_file(p, ("inputs", i), x)
+    model = lookup(docs, p, d, "model_id", "model")
+    if not model:
+        return
+    states, params, outputs = ids(model["states"]), ids(model["parameters"]), ids(model["outputs"])
+    events = ids(model.get("events", []))
+    if set(d["initial_conditions"]) != states:
+        error(p, ptr("initial_conditions"), "initial_conditions keys must exactly match model state ids")
+    if {x["input_id"] for x in d["inputs"]} != ids(model["inputs"]):
+        error(p, ptr("inputs"), "inputs must exactly realize model input ids")
+    for k in d["parameter_values"]:
+        if k not in params:
+            error(p, ptr("parameter_values", k), f"unknown model parameter {k!r}")
+    for i, q in enumerate(d["output"].get("quantities", [])):
+        if q not in outputs | states:
+            error(p, ptr("output", "quantities", i), f"unknown model output or state {q!r}")
+    for i, e in enumerate(d.get("events_enabled", [])):
+        if e not in events:
+            error(p, ptr("events_enabled", i), f"unknown model event {e!r}")
+    unit = d["time_domain"].get("unit", model["time"]["unit"])
+    if unit != model["time"]["unit"]:
+        error(p, ptr("time_domain", "unit"),
+              f"time unit {unit!r} differs from model time unit {model['time']['unit']!r}")
+
+
+def check_target(p, d, docs, project):
+    data = check_file(p, ("data",), d["data"])
+    if not data:
+        return
+    c, dialect = d["columns"], d.get("dialect", {})
+    units = {v["id"]: v["unit"] for v in d["variables"]}
+
+    def check_row(i, row):
+        var = row[c["variable_id"]]
+        unit = row[c["unit"]] if "unit" in c and c["unit"] in row else None
+        if var not in units:
+            error(data, i, f"unknown variable_id {var!r}")
+        elif unit and unit != dialect.get("missing_token") and unit != units[var]:
+            error(data, i, f"unit {unit!r} differs from variable unit {units[var]!r}")
+        if not is_number(row[c["time"]]):
+            error(data, i, "time is not numeric")
+    check_csv(data, [c[k] for k in ("series_id", "variable_id", "time", "value")],
+              check_row, dialect.get("delimiter", ","))
+
+
+def check_parameterization(p, d, docs, project):
+    model = lookup(docs, p, d, "model_id", "model")
+    sim = lookup(docs, p, d, "simulation_id", "simulation")
+    target = lookup(docs, p, d, "target_id", "target")
+    if sim and sim["model_id"] != d["model_id"]:
+        error(p, ptr("simulation_id"),
+              f"simulation {d['simulation_id']!r} uses model {sim['model_id']!r}, not {d['model_id']!r}")
+    if model:
+        sources, states = ids(model["parameters"]) | {OBSERVATION_ERROR}, ids(model["states"])
+        for i, x in enumerate(d["parameters"]):
+            if x["source"] not in sources:
+                error(p, ptr("parameters", i, "source"), f"unknown model parameter {x['source']!r}")
+        for i, x in enumerate(d.get("initial_conditions", [])):
+            if x["source"] not in states:
+                error(p, ptr("initial_conditions", i, "source"), f"unknown model state {x['source']!r}")
+    outputs = {x["id"]: x["unit"] for x in model["outputs"]} if model else {}
+    variables = {x["id"]: x["unit"] for x in target["variables"]} if target else {}
+    for i, m in enumerate(d["mappings"]):
+        v, q = m["variable_id"], m["model_quantity"]
+        if target and v not in variables:
+            error(p, ptr("mappings", i, "variable_id"), f"unknown target variable {v!r}")
+        if model and q not in outputs and "expression" not in m:
+            error(p, ptr("mappings", i, "model_quantity"), f"unknown model output {q!r}")
+        if v in variables and q in outputs and not {"expression", "unit_conversion"} & m.keys() and variables[v] != outputs[q]:
+            error(p, ptr("mappings", i),
+                  f"variable unit {variables[v]!r} differs from model output unit {outputs[q]!r} "
+                  f"and no unit_conversion is declared")
+    if model and target:
+        unit = target.get("time_unit", project.get("default_time_unit"))
+        if unit is not None and unit != model["time"]["unit"]:
+            error(p, ptr("target_id"),
+                  f"target time unit {unit!r} differs from model time unit {model['time']['unit']!r}")
+
+
+def check_run(p, d, docs, project):
+    pz = lookup(docs, p, d, "parameterization_id", "parameterization")
+    lookup(docs, p, d, "simulation_id", "simulation")
+    if pz and ("simulation", d["simulation_id"]) in docs and d["simulation_id"] != pz["simulation_id"]:
+        error(p, ptr("simulation_id"),
+              f"parameterization {d['parameterization_id']!r} uses simulation {pz['simulation_id']!r}")
+
+
+def check_result(p, d, docs, project):
+    run = lookup(docs, p, d, "run_id", "run")
+    pz = lookup(docs, p, d, "parameterization_id", "parameterization")
+    run_pz = run and run["parameterization_id"]
+    if pz and ("parameterization", run_pz) in docs and run_pz != d["parameterization_id"]:
+        error(p, ptr("parameterization_id"), f"run {d['run_id']!r} used parameterization {run_pz!r}")
+    params = parameter_ids(pz) if pz else None
+    for i, s in enumerate(d.get("summaries", [])):
+        if params is not None and s["parameter_id"] not in params:
+            error(p, ptr("summaries", i, "parameter_id"), f"unknown parameterization parameter {s['parameter_id']!r}")
+    for i, a in enumerate(d["artifacts"]):
+        f = check_file(p, ("artifacts", i), a)
+        media_type = a.get("media_type", "text/csv").split(";")[0].strip().lower()
+        if f and media_type == "text/csv" and a.get("role") in RESULT_CSVS:
+            check_result_csv(f, RESULT_CSVS[a["role"]], d, pz, docs)
+
+
+def check_result_csv(f, columns, result, pz, docs):
+    run_known = ("run", result["run_id"]) in docs
+    params = parameter_ids(pz) if pz else None
+    model, target = (get(docs, "model", pz["model_id"]), get(docs, "target", pz["target_id"])) if pz else (None, None)
+    variables = ids(target["variables"]) | ids(model["states"]) | ids(model["outputs"]) if model and target else None
+
+    def check_row(i, row):
+        for c, rule in columns.items():
+            v = row[c]
+            if rule.endswith("?") and not v:
+                continue
+            rule = rule.rstrip("?")
+            if rule == "run" and run_known and v != result["run_id"]:
+                error(f, i, f"run_id {v!r} differs from result run_id {result['run_id']!r}")
+            elif rule == "int" and not is_number(v, integral=True):
+                error(f, i, f"{c} is not an integer")
+            elif rule == "num" and not is_number(v):
+                error(f, i, f"{c} is not numeric")
+            elif rule == "scale" and v not in ("natural", "transformed"):
+                error(f, i, f"scale {v!r} is not 'natural' or 'transformed'")
+            elif rule == "param" and params is not None and v not in params:
+                error(f, i, f"unknown parameter_id {v!r}")
+            elif rule == "var" and variables is not None and v not in variables:
+                error(f, i, f"unknown variable_id {v!r}")
+    check_csv(f, list(columns), check_row)
+
+
+CHECKS = {"model": check_model, "simulation": check_simulation, "target": check_target,
+          "parameterization": check_parameterization, "run": check_run, "result": check_result}
+
+
+def finish():
+    if error_count:
+        print(f"FAILED with {error_count} error(s)")
         return 1
     print("OK: project passed schema and basic reference checks")
     return 0
+
+
+def main():
+    manifest = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT/'examples/project.json').resolve()
+    try:
+        project = load(manifest)
+    except (OSError, ValueError) as e:
+        error(manifest, None, f"cannot load JSON: {e}")
+        return finish()
+    validate_json(project, "project", manifest)
+    if not isinstance(project, dict):
+        return finish()
+    docs = {}  # (kind, manifest id) -> (path, document, passed schema validation)
+    for plural, kind in KINDS:
+        entries = project.get(plural)
+        for i, r in enumerate(entries if isinstance(entries, list) else []):
+            if not isinstance(r, dict) or not isinstance(r.get("id"), str):
+                continue  # reported by schema validation
+            if (kind, r["id"]) in docs:
+                error(manifest, ptr(plural, i, "id"), f"duplicate {kind} id {r['id']!r}")
+                continue
+            p = check_file(manifest, (plural, i), r) if isinstance(r.get("href"), str) else None
+            doc, ok = None, False
+            if p:
+                try:
+                    doc = load(p)
+                except (OSError, ValueError) as e:
+                    error(p, None, f"cannot load JSON: {e}")
+                else:
+                    ok = validate_json(doc, kind, p)
+            if isinstance(doc, dict) and "id" in doc and doc["id"] != r["id"]:
+                error(p, ptr("id"), f"referenced id {r['id']} differs from document id {doc['id']}")
+            docs[(kind, r["id"])] = (p, doc, ok)
+    for (kind, _), (p, d, ok) in docs.items():
+        if ok:
+            CHECKS[kind](p, d, docs, project)
+    return finish()
 
 
 if __name__ == '__main__':

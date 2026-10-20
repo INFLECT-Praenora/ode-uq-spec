@@ -17,7 +17,7 @@ pip install jsonschema
 python tools/validate.py examples/project.json   # manifest path; this is also the default
 ```
 
-Failures print `ERROR <file>:/<json-pointer>: <message>` and exit 1. It only takes a project manifest, so an artifact is checked only if a manifest references it. There is no test suite, lint config, or package metadata; the example project passing the validator is the only automated check.
+Failures print `ERROR <file>:/<json-pointer>: <message>` (`<file>:<line>` for CSV rows, bare `<file>` for whole-file problems) and exit 1. It only takes a project manifest, so an artifact is checked only if a manifest references it. There is no test suite, lint config, or package metadata; the example project passing the validator is the only automated check.
 
 ## Architecture
 
@@ -53,7 +53,23 @@ This is the spec's central rule. A model holds only mathematical structure (symb
 
 ### Validator coverage is partial
 
-Beyond schema validation, `tools/validate.py` checks manifest/document ID agreement; that parameterization `model_id`/`simulation_id`/`target_id` exist; that `odes` keys equal state IDs; that simulation `initial_conditions` keys equal the model's state IDs and `inputs` realize exactly its input IDs; and that the target CSV has the required columns, known `variable_id`s, and numeric times. It does not enforce, for example, that a parameterization's simulation shares its `model_id` (§8), run/result references, undeclared symbols in expressions (§5.1), mapping validity, units, digests, or result CSV formats. Passing it does not imply conformance.
+Beyond schema validation, `tools/validate.py` checks:
+
+- **References:** unique manifest IDs per artifact type, manifest/document ID agreement, an existing file behind every local href, declared `sha256` digests, and that the `*_id` references of simulations, parameterizations, runs, and results exist. A parameterization's simulation must share its `model_id` (§8), a run's simulation must be its parameterization's, and a result's parameterization must be its run's.
+- **Model agreement:** `odes` keys and simulation `initial_conditions` keys equal the state IDs; simulation `inputs` realize exactly the model's inputs; `parameter_values`, `output.quantities`, and `events_enabled` name model parameters, outputs or states, and events.
+- **Mappings and substitutions:** `variable_id` is a target variable and `model_quantity` a model output (skipped when the mapping has an `expression`); `parameters[].source` is a model parameter or `observation_error`; `initial_conditions[].source` is a state.
+- **Units, as labels:** a mapped variable's unit equals the output's unless the mapping has `unit_conversion` or `expression`; observation CSV `unit` cells match their variable; simulation and target time units (target `time_unit`, else the project default) equal the model's.
+- **CSVs:** the target CSV has the required columns, known `variable_id`s, and numeric times. Result artifacts with role `parameter_draws`, `predictive_draws`, or `diagnostics` and a `text/csv` (or absent) `media_type` must have their §11 columns, the result's `run_id`, known IDs, `natural`/`transformed` scales, and finite decimal numbers (integer-valued `chain`/`draw`). Summaries and result CSVs may name parameterization parameters, initial conditions, or derived quantities; prediction `variable_id`s may be target variables or model states or outputs.
+
+Cross-document checks skip documents that fail schema validation, so fixing schema errors can reveal more. 
+Not checked: expressions (§5.1; on hold until the maintainers decide what SBML/Antimony replaces), 
+including likelihood parameter strings; dimensional compatibility of units; 
+remote (URI-scheme) hrefs, absent digests, `run.input_digests`, and path sandboxing; 
+non-CSV result files; `index_column`, `scope_id`, `series_id`, and prediction `unit` values; 
+observation values and censoring; 
+time-domain bounds; 
+and ID uniqueness within a document. 
+Passing it does not imply conformance.
 
 ### Examples
 
