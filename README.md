@@ -13,7 +13,7 @@ multivariate, scalar-valued, irregularly sampled target data, with explicit unce
 ODE-UQ separates a study into independently identifiable artifacts:
 
 1. **Project manifest**: names models, targets, parameterizations, runs, and outputs.
-2. **ODE model specifications**: an SBML or Antimony source holding the equations, events, and invariants, 
+2. **Model specifications**: an SBML or Antimony source holding the biological information, equations, events, and invariants, 
 plus the interface other artifacts name (time unit, states, parameters with bounds, and outputs).
 3. **Simulation configurations**: initial conditions, parameter values, input realizations, time domains, solver settings, and output schedules.
 4. **Target datasets**: long-form observations (_i.e._, every row is one scalar measurement) such that different observed variables can be sampled at different times.
