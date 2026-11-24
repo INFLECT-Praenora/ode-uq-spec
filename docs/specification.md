@@ -129,6 +129,8 @@ Required semantic columns are `series_id`, `variable_id`, `time`, and `value`. V
 Optional columns include `observation_id`, `unit`, `missing`, `censoring`, `lower_limit`, `upper_limit`, `weight`, `group_id`, and `batch_id`. 
 Missing rows do not contribute to the likelihood. Censored rows contribute probability over the applicable interval.
 
+Variable `id`s are unique within a target. A variable's optional `lower_bound` and `upper_bound` are inclusive limits on its observed values; missing rows and empty cells are exempt. `lower_bound` MUST NOT exceed `upper_bound`. A value outside the bounds is not an error: tools warn about it.
+
 ## 8. Parameterization plan
 
 A parameterization binds one `model_id`, one `simulation_id`, and one `target_id`. The simulation's `model_id` MUST equal the parameterization's `model_id`.
