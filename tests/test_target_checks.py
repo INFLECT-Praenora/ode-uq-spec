@@ -6,9 +6,9 @@ ROOT = Path(__file__).resolve().parents[1]
 MAX_PRINTED = 5  # MAX_BOUND_WARNINGS in tools/validate.py
 
 
-def validate(edit_target=None, edit_rows=None):
+def validate(edit_target=None, edit_rows=None, csv_format=None):
     """Copy examples/, apply `edit_target(descriptor)` and `edit_rows(rows)`, run the validator.
-    Return (exit code, output lines)."""
+    The CSV is rewritten with `csv_format` (csv.DictWriter keywords) if given. Return (exit code, output lines)."""
     with tempfile.TemporaryDirectory() as tmp:
         project = Path(tmp) / "examples"
         shutil.copytree(ROOT / "examples", project)
@@ -17,14 +17,15 @@ def validate(edit_target=None, edit_rows=None):
             d = json.loads(path.read_text(encoding="utf-8"))
             edit_target(d)
             path.write_text(json.dumps(d), encoding="utf-8")
-        if edit_rows:
+        if edit_rows or csv_format:
             path = project / "data" / "observations.csv"
             with path.open(encoding="utf-8", newline="") as f:
                 reader = csv.DictReader(f)
                 names, rows = reader.fieldnames, list(reader)
-            edit_rows(rows)
+            if edit_rows:
+                edit_rows(rows)
             with path.open("w", encoding="utf-8", newline="") as f:
-                writer = csv.DictWriter(f, names, lineterminator="\n")
+                writer = csv.DictWriter(f, names, lineterminator="\n", **(csv_format or {}))
                 writer.writeheader()
                 writer.writerows(rows)
         done = subprocess.run([sys.executable, str(ROOT / "tools/validate.py"), str(project / "project.json")],
@@ -146,6 +147,62 @@ class TargetChecks(unittest.TestCase):
         self.assertEqual(levels(out, "ERROR"), ["ERROR <p>/target.json:/variables/0: lower_bound 5 is above "
                                                 "upper_bound 1"])
         self.assertEqual(levels(out, "WARNING"), [])  # contradictory bounds are not applied to the data
+
+
+class Dialect(unittest.TestCase):
+    """The descriptor's dialect is honoured when the validator reads the CSV."""
+
+    @staticmethod
+    def with_dialect(**dialect):
+        def edit(d): d["dialect"].update(dialect)
+        return edit
+
+    @staticmethod
+    def quoted_series(rows):
+        rows[0]["series_id"] = "S,1;x"  # contains both common delimiters, so the writer quotes it
+
+    def test_other_quotechar(self):
+        code, out = validate(self.with_dialect(quotechar="'"), self.quoted_series, dict(quotechar="'"))
+        self.assertEqual((code, levels(out, "ERROR")), (0, []), out)
+
+    def test_other_quotechar_with_other_delimiter(self):
+        code, out = validate(self.with_dialect(quotechar="'", delimiter=";"), self.quoted_series,
+                             dict(quotechar="'", delimiter=";"))
+        self.assertEqual((code, levels(out, "ERROR")), (0, []), out)
+
+    def test_double_quote_is_an_ordinary_character_under_another_quotechar(self):
+        def edit_rows(rows):
+            rows[0]["group_id"] = '"control'  # would open a quoted field under the default quotechar
+            rows[2]["value"] = "-98"          # a later row that must still be read (and warned about)
+        code, out = validate(self.with_dialect(quotechar="'"), edit_rows,
+                             dict(quotechar="'", quoting=csv.QUOTE_NONE, escapechar="\\"))
+        self.assertEqual((code, levels(out, "ERROR")), (0, []), out)
+        self.assertEqual([x.split(":")[1] for x in levels(out, "WARNING")], ["4"])
+
+    def test_default_quotechar_is_double_quote(self):
+        def edit_target(d): del d["dialect"]["quotechar"]
+        code, out = validate(edit_target, self.quoted_series)
+        self.assertEqual((code, levels(out, "ERROR")), (0, []), out)
+
+    def test_wrong_quotechar_is_detected(self):
+        # Written with ' but declared as ": the quoted series id is split into extra fields and the row is misread.
+        code, out = validate(self.with_dialect(quotechar='"'), self.quoted_series, dict(quotechar="'"))
+        self.assertEqual(code, 1, out)
+        self.assertTrue(any(x.startswith("ERROR <p>/data/observations.csv:2: ") for x in levels(out, "ERROR")), out)
+
+    def test_delimiter_equal_to_quotechar(self):
+        code, out = validate(self.with_dialect(quotechar=";", delimiter=";"))
+        self.assertEqual(code, 1)
+        self.assertEqual(levels(out, "ERROR"), ["ERROR <p>/target.json:/dialect: delimiter and quotechar are both ';'"])
+
+    def test_line_break_as_delimiter_or_quotechar(self):
+        for name in ("delimiter", "quotechar"):
+            for char, shown in (("\n", "\\n"), ("\r", "\\r")):
+                with self.subTest(name=name, char=shown):
+                    code, out = validate(self.with_dialect(**{name: char}))
+                    self.assertEqual(code, 1)
+                    self.assertEqual(levels(out, "ERROR"),
+                                     [f"ERROR <p>/target.json:/dialect/{name}: {name} is a line break"])
 
 
 if __name__ == "__main__":

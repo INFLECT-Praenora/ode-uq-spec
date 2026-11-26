@@ -3,8 +3,8 @@
 ## File encoding and serialization
 
 JSON, Markdown, and model source files are UTF-8. JSON uses no comments, duplicate keys, NaN, or infinity. 
-CSV is UTF-8 with a header row; the descriptor declares delimiter, quote character, missing token, 
-and time/value column names.
+CSV is UTF-8 with a header row; the descriptor declares delimiter, quote character (which must differ from the delimiter), missing token, 
+and time/value column names. Readers, including the validator, parse the CSV with the declared delimiter and quote character.
 
 ## Units
 

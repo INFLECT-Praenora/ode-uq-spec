@@ -121,11 +121,12 @@ def check_file(path, loc, ref):
     return f
 
 
-def check_csv(path, columns, check_row, delimiter=","):
-    """Require `columns` in the header of CSV `path`, then call check_row(line, row) on each row."""
+def check_csv(path, columns, check_row, delimiter=",", quotechar='"'):
+    """Require `columns` in the header of CSV `path`, then call check_row(line, row) on each row.
+    The file is read as UTF-8 with a header row; the schema allows no other encoding or header setting."""
     try:
         with path.open(encoding="utf-8-sig", newline="") as f:
-            reader = csv.DictReader(f, delimiter=delimiter)
+            reader = csv.DictReader(f, delimiter=delimiter, quotechar=quotechar)
             missing = [c for c in columns if c not in (reader.fieldnames or [])]
             if missing:
                 error(path, None, f"missing required columns {missing}")
@@ -333,6 +334,16 @@ def check_target(p, d, docs, project):
     if not data:
         return
     c, dialect = d["columns"], d.get("dialect", {})
+    delimiter, quotechar = dialect.get("delimiter", ","), dialect.get("quotechar", '"')
+    # Python's csv module silently misreads an equal delimiter and quotechar, and a line break cannot delimit or quote
+    # a field of a file read line by line, so such a file is not read at all.
+    breaks = [name for name, char in (("delimiter", delimiter), ("quotechar", quotechar)) if char in ("\n", "\r")]
+    for name in breaks:
+        error(p, ptr("dialect", name), f"{name} is a line break")
+    if delimiter == quotechar:
+        error(p, ptr("dialect"), f"delimiter and quotechar are both {delimiter!r}")
+    if breaks or delimiter == quotechar:
+        return
     missing_token = dialect.get("missing_token")
     outside = {}  # variable id -> number of values outside its bounds
 
@@ -363,7 +374,7 @@ def check_target(p, d, docs, project):
         outside[var] = outside.get(var, 0) + 1
         warning(data, i, f"value {value} of variable {var!r} is {kind} {bound}", show=outside[var] <= MAX_BOUND_WARNINGS)
     check_csv(data, [c[k] for k in ("series_id", "variable_id", "time", "value")],
-              check_row, dialect.get("delimiter", ","))
+              check_row, delimiter, quotechar)
     for var, n in outside.items():
         if n > MAX_BOUND_WARNINGS:
             print(f"WARNING {data}: variable {var!r} has {n} values outside its bounds "
