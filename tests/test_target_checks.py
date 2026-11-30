@@ -10,7 +10,8 @@ def validate(edit_target=None, edit_rows=None, csv_format=None):
     """Copy examples/, apply `edit_target(descriptor)` and `edit_rows(rows)`, run the validator.
     The CSV is rewritten with `csv_format` (csv.DictWriter keywords) if given. Return (exit code, output lines)."""
     with tempfile.TemporaryDirectory() as tmp:
-        project = Path(tmp) / "examples"
+        # Resolved, as the validator prints paths: on macOS the temporary directory is behind a symbolic link.
+        project = Path(tmp).resolve() / "examples"
         shutil.copytree(ROOT / "examples", project)
         if edit_target:
             path = project / "target.json"
@@ -105,6 +106,35 @@ class TargetChecks(unittest.TestCase):
         code, out = validate(edit_rows=edit)
         self.assertEqual(code, 0, out)
         self.assertEqual([x.split(":")[1] for x in levels(out, "WARNING")], ["4"])
+
+    def test_missing_is_exactly_true_or_false(self):
+        # Only the token `true` marks a missing row. Any other spelling is an error, and the row is not treated as
+        # missing: its sentinel value is still compared with the bounds.
+        for token in ("True", "TRUE", "1", "yes", " true", ""):
+            with self.subTest(token=token):
+                def edit(rows): rows[0].update(value="-99", missing=token)
+                code, out = validate(edit_rows=edit)
+                self.assertEqual(code, 1, out)
+                self.assertEqual(levels(out, "ERROR"), [f"ERROR <p>/data/observations.csv:2: missing is {token!r}, "
+                                                        "not 'true' or 'false'"])
+                self.assertEqual([x.split(":")[1] for x in levels(out, "WARNING")], ["2"])
+
+    def test_no_missing_column(self):
+        def edit_target(d): del d["columns"]["missing"]
+        def edit_rows(rows): rows[0].update(value="-99", missing="1")  # the column is not mapped, so it is not read
+        code, out = validate(edit_target, edit_rows)
+        self.assertEqual((code, levels(out, "ERROR")), (0, []), out)
+        self.assertEqual([x.split(":")[1] for x in levels(out, "WARNING")], ["2"])
+
+    def test_censored_rows_are_skipped(self):
+        def edit(rows):
+            for r, censoring in zip(rows, ("left", "right", "interval")):
+                r.update(value="-5", censoring=censoring)  # a value on a censored row is not compared
+            rows[3].update(value="-98", censoring="none")  # control: not censored, so it is reported
+            rows[4].update(value="-97", censoring="")      # control: an empty cell is not censored either
+        code, out = validate(edit_rows=edit)
+        self.assertEqual((code, levels(out, "ERROR")), (0, []), out)
+        self.assertEqual([x.split(":")[1] for x in levels(out, "WARNING")], ["5", "6"])
 
     def test_missing_token_is_skipped(self):
         def edit_target(d): d["dialect"]["missing_token"] = "-99"  # numeric: would be below the lower bound
@@ -201,8 +231,10 @@ class Dialect(unittest.TestCase):
                 with self.subTest(name=name, char=shown):
                     code, out = validate(self.with_dialect(**{name: char}))
                     self.assertEqual(code, 1)
-                    self.assertEqual(levels(out, "ERROR"),
-                                     [f"ERROR <p>/target.json:/dialect/{name}: {name} is a line break"])
+                    # Refused by the schema, so there is one error, at the member, and the CSV is not read.
+                    errors = levels(out, "ERROR")
+                    self.assertEqual(len(errors), 1, out)
+                    self.assertTrue(errors[0].startswith(f"ERROR <p>/target.json:/dialect/{name}: "), out)
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@
 
 JSON, Markdown, and model source files are UTF-8. JSON uses no comments, duplicate keys, NaN, or infinity. 
 CSV is UTF-8 with a header row; the descriptor declares delimiter, quote character (which must differ from the delimiter), missing token, 
-and time/value column names. Readers, including the validator, parse the CSV with the declared delimiter and quote character.
+and time/value column names. Readers parse the CSV with the declared delimiter and quote character. Neither is a line break.
 
 ## Units
 
@@ -29,7 +29,7 @@ A vector-valued instrument output is represented as multiple `variable_id` value
 
 ## Null, missing, and censored values
 
-JSON uses `null` only where the schema permits it. In CSV, an empty value with `missing=true` is missing. 
+JSON uses `null` only where the schema permits it. In CSV, an empty value with `missing=true` is missing; a `missing` cell is exactly `true` or `false`. 
 A censored value may be empty if the applicable limit is supplied. Missingness and censoring are separate concepts.
 
 ## Numerical precision

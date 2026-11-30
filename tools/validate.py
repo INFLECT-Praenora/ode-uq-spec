@@ -335,14 +335,10 @@ def check_target(p, d, docs, project):
         return
     c, dialect = d["columns"], d.get("dialect", {})
     delimiter, quotechar = dialect.get("delimiter", ","), dialect.get("quotechar", '"')
-    # Python's csv module silently misreads an equal delimiter and quotechar, and a line break cannot delimit or quote
-    # a field of a file read line by line, so such a file is not read at all.
-    breaks = [name for name, char in (("delimiter", delimiter), ("quotechar", quotechar)) if char in ("\n", "\r")]
-    for name in breaks:
-        error(p, ptr("dialect", name), f"{name} is a line break")
+    # Python's csv module silently misreads an equal delimiter and quotechar, so such a file is not read at all.
+    # (The schema already refuses a line break as either.)
     if delimiter == quotechar:
         error(p, ptr("dialect"), f"delimiter and quotechar are both {delimiter!r}")
-    if breaks or delimiter == quotechar:
         return
     missing_token = dialect.get("missing_token")
     outside = {}  # variable id -> number of values outside its bounds
@@ -356,11 +352,18 @@ def check_target(p, d, docs, project):
             error(data, i, f"unit {unit!r} differs from variable unit {variables[var]['unit']!r}")
         if not is_number(row[c["time"]]):
             error(data, i, "time is not numeric")
-        # Bounds (§7) are inclusive and apply to observed values: missing rows, missing_token and empty cells are skipped.
-        # A violation is a warning; a variable whose bounds contradict each other (reported above) is not checked.
-        value = row[c["value"]]
+        # A `missing` cell is exactly `true` or `false` (§7); no other spelling counts as either.
         missing = row[c["missing"]] if "missing" in c and c["missing"] in row else None
-        if var not in variables or value == missing_token or not is_number(value) or (missing or "").lower() == "true":
+        if missing not in (None, "true", "false"):
+            error(data, i, f"missing is {missing!r}, not 'true' or 'false'")
+        # Bounds (§7) are inclusive limits on the quantity a variable measures, so a recorded value outside them is a
+        # warning, not an error. Skipped: missing rows, missing_token and empty cells, and censored rows (what `value`
+        # means on a censored row is not defined yet). A variable whose bounds contradict each other (reported above)
+        # is not checked.
+        value = row[c["value"]]
+        censoring = row[c["censoring"]] if "censoring" in c and c["censoring"] in row else None
+        if (var not in variables or value == missing_token or not is_number(value) or missing == "true"
+                or censoring not in (None, "", "none", missing_token)):
             return
         lower, upper = variables[var].get("lower_bound"), variables[var].get("upper_bound")
         if lower is not None and upper is not None and lower > upper:

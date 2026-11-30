@@ -127,9 +127,9 @@ A target artifact names one multivariate dataset. Its canonical representation i
 Required semantic columns are `series_id`, `variable_id`, `time`, and `value`. Variables and series MAY have arbitrary, asynchronous, nonuniform times.
 
 Optional columns include `observation_id`, `unit`, `missing`, `censoring`, `lower_limit`, `upper_limit`, `weight`, `group_id`, and `batch_id`. 
-Missing rows do not contribute to the likelihood. Censored rows contribute probability over the applicable interval.
+A `missing` cell is exactly `true` or `false`; a row whose `missing` cell is `true` is a missing row. Missing rows do not contribute to the likelihood. Censored rows contribute probability over the applicable interval.
 
-Variable `id`s are unique within a target. A variable's optional `lower_bound` and `upper_bound` are inclusive limits on its observed values; missing rows and empty cells are exempt. `lower_bound` MUST NOT exceed `upper_bound`. A value outside the bounds is not an error: tools warn about it.
+Variable `id`s are unique within a target. A variable's optional `lower_bound` and `upper_bound` are inclusive limits on the quantity the variable measures, not on recorded values. Measurement error can place a recorded value outside them; such an observation remains data. Detection and quantification limits are expressed by censoring, not bounds. `lower_bound` MUST NOT exceed `upper_bound`.
 
 ## 8. Parameterization plan
 
