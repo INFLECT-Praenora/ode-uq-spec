@@ -51,7 +51,10 @@ DELAY = "http://www.sbml.org/sbml/symbols/delay"
 # Antimony comments and strings, which may mention `import` without importing.
 ANTIMONY_TEXT = re.compile(r'(//|#)[^\n]*|/\*.*?\*/|```.*?```|"(?:[^"\\\n]|\\.)*"', re.S)
 SOURCES = {}  # model document path -> source_symbols() of its source, or None if it is unusable
+# Bound violations are warnings: at most this many are printed per variable, the rest are counted.
+MAX_BOUND_WARNINGS = 5
 error_count = 0
+warning_count = 0
 
 
 def error(path, loc, msg):
@@ -60,6 +63,14 @@ def error(path, loc, msg):
     error_count += 1
     where = path if loc is None else f"{path}:{loc}"
     print(f"ERROR {where}: {msg}")
+
+
+def warning(path, loc, msg, show=True):
+    """Report a problem like error(), but it does not fail validation. With show=False it is only counted."""
+    global warning_count
+    warning_count += 1
+    if show:
+        print(f"WARNING {path if loc is None else f'{path}:{loc}'}: {msg}")
 
 
 def ptr(*parts):
@@ -110,11 +121,12 @@ def check_file(path, loc, ref):
     return f
 
 
-def check_csv(path, columns, check_row, delimiter=","):
-    """Require `columns` in the header of CSV `path`, then call check_row(line, row) on each row."""
+def check_csv(path, columns, check_row, delimiter=",", quotechar='"'):
+    """Require `columns` in the header of CSV `path`, then call check_row(line, row) on each row.
+    The file is read as UTF-8 with a header row; the schema allows no other encoding or header setting."""
     try:
         with path.open(encoding="utf-8-sig", newline="") as f:
-            reader = csv.DictReader(f, delimiter=delimiter)
+            reader = csv.DictReader(f, delimiter=delimiter, quotechar=quotechar)
             missing = [c for c in columns if c not in (reader.fieldnames or [])]
             if missing:
                 error(path, None, f"missing required columns {missing}")
@@ -310,23 +322,66 @@ def check_simulation(p, d, docs, project):
 
 
 def check_target(p, d, docs, project):
+    variables = {}
+    for i, v in enumerate(d["variables"]):
+        if v["id"] in variables:
+            error(p, ptr("variables", i, "id"), f"duplicate variable id {v['id']!r}")
+            continue
+        variables[v["id"]] = v
+        if "lower_bound" in v and "upper_bound" in v and v["lower_bound"] > v["upper_bound"]:
+            error(p, ptr("variables", i), f"lower_bound {v['lower_bound']} is above upper_bound {v['upper_bound']}")
     data = check_file(p, ("data",), d["data"])
     if not data:
         return
     c, dialect = d["columns"], d.get("dialect", {})
-    units = {v["id"]: v["unit"] for v in d["variables"]}
+    delimiter, quotechar = dialect.get("delimiter", ","), dialect.get("quotechar", '"')
+    # Python's csv module silently misreads an equal delimiter and quotechar, so such a file is not read at all.
+    # (The schema already refuses a line break as either.)
+    if delimiter == quotechar:
+        error(p, ptr("dialect"), f"delimiter and quotechar are both {delimiter!r}")
+        return
+    missing_token = dialect.get("missing_token")
+    outside = {}  # variable id -> number of values outside its bounds
 
     def check_row(i, row):
         var = row[c["variable_id"]]
         unit = row[c["unit"]] if "unit" in c and c["unit"] in row else None
-        if var not in units:
+        if var not in variables:
             error(data, i, f"unknown variable_id {var!r}")
-        elif unit and unit != dialect.get("missing_token") and unit != units[var]:
-            error(data, i, f"unit {unit!r} differs from variable unit {units[var]!r}")
+        elif unit and unit != missing_token and unit != variables[var]["unit"]:
+            error(data, i, f"unit {unit!r} differs from variable unit {variables[var]['unit']!r}")
         if not is_number(row[c["time"]]):
             error(data, i, "time is not numeric")
+        # A `missing` cell is exactly `true` or `false` (§7); no other spelling counts as either.
+        missing = row[c["missing"]] if "missing" in c and c["missing"] in row else None
+        if missing not in (None, "true", "false"):
+            error(data, i, f"missing is {missing!r}, not 'true' or 'false'")
+        # Bounds (§7) are inclusive limits on the quantity a variable measures, so a recorded value outside them is a
+        # warning, not an error. Skipped: missing rows, missing_token and empty cells, and censored rows (what `value`
+        # means on a censored row is not defined yet). A variable whose bounds contradict each other (reported above)
+        # is not checked.
+        value = row[c["value"]]
+        censoring = row[c["censoring"]] if "censoring" in c and c["censoring"] in row else None
+        if (var not in variables or value == missing_token or not is_number(value) or missing == "true"
+                or censoring not in (None, "", "none", missing_token)):
+            return
+        lower, upper = variables[var].get("lower_bound"), variables[var].get("upper_bound")
+        if lower is not None and upper is not None and lower > upper:
+            return
+        if lower is not None and float(value) < lower:
+            kind, bound = "below its lower_bound", lower
+        elif upper is not None and float(value) > upper:
+            kind, bound = "above its upper_bound", upper
+        else:
+            return
+        outside[var] = outside.get(var, 0) + 1
+        warning(data, i, f"value {value} of variable {var!r} is {kind} {bound}", show=outside[var] <= MAX_BOUND_WARNINGS)
     check_csv(data, [c[k] for k in ("series_id", "variable_id", "time", "value")],
-              check_row, dialect.get("delimiter", ","))
+              check_row, delimiter, quotechar)
+    for var, n in outside.items():
+        if n > MAX_BOUND_WARNINGS:
+            print(f"WARNING {data}: variable {var!r} has {n} values outside its bounds "
+                  f"({n - MAX_BOUND_WARNINGS} more than printed)")
 
 
 def parameterization_expressions(d):
@@ -367,7 +422,8 @@ def check_parameterization(p, d, docs, project):
             if x["source"] not in states:
                 error(p, ptr("initial_conditions", i, "source"), f"unknown model state {x['source']!r}")
     outputs = {x["id"]: x["unit"] for x in model["outputs"]} if model else {}
-    variables = {x["id"]: x["unit"] for x in target["variables"]} if target else {}
+    # Reversed so that the first of any duplicate ids wins, as in check_target.
+    variables = {x["id"]: x["unit"] for x in reversed(target["variables"])} if target else {}
     for i, m in enumerate(d["mappings"]):
         v, q = m["variable_id"], m["model_quantity"]
         if target and v not in variables:
@@ -445,7 +501,8 @@ def finish():
     if error_count:
         print(f"FAILED with {error_count} error(s)")
         return 1
-    print("OK: project passed schema and basic reference checks")
+    print("OK: project passed schema and basic reference checks"
+          + (f" ({warning_count} warning(s))" if warning_count else ""))
     return 0
 
 

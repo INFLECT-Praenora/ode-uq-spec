@@ -62,12 +62,24 @@
         "delimiter": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 1
+          "maxLength": 1,
+          "not": {
+            "enum": [
+              "\n",
+              "\r"
+            ]
+          }
         },
         "quotechar": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 1
+          "maxLength": 1,
+          "not": {
+            "enum": [
+              "\n",
+              "\r"
+            ]
+          }
         },
         "header": {
           "const": true
